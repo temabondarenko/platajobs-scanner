@@ -1,16 +1,23 @@
 import os
 import requests
 
-# Читаем токены из секретов GitHub (настраиваются в Settings -> Secrets)
+# Читаем токены из секретов GitHub
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
-
-# Ключевые слова для поиска (поиск не зависит от регистра букв)
-KEYWORDS = ["product", "продукт"]
 
 # Публичный эндпоинт Greenhouse API для Plata Card
 API_URL = "https://boards-api.greenhouse.io/v1/boards/platacard/jobs"
 DB_FILE = "sent.txt"
+KEYWORDS_FILE = "keywords.txt"
+
+def load_keywords():
+    """Загружает ключевые слова из файла keywords.txt"""
+    if not os.path.exists(KEYWORDS_FILE):
+        # Если файла нет, возвращаем дефолт, чтобы скрипт не упал
+        return ["product", "продукт"]
+    with open(KEYWORDS_FILE, "r", encoding="utf-8") as f:
+        # Читаем строки, очищаем от пробелов и пустых строк, переводим в нижний регистр
+        return [line.strip().lower() for line in f if line.strip()]
 
 def load_sent_ids():
     """Загружает ID уже отправленных вакансий из файла"""
@@ -27,10 +34,12 @@ def save_sent_ids(sent_ids):
 
 def check_vacancies():
     sent_ids = load_sent_ids()
+    keywords = load_keywords()
     has_updates = False
     
+    print(f"Загруженные ключевые слова для поиска: {keywords}")
+    
     try:
-        # Делаем запрос к API
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         response = requests.get(API_URL, headers=headers, timeout=15)
         
@@ -41,28 +50,23 @@ def check_vacancies():
         data = response.json()
         vacancies = data.get("jobs", [])
 
-        # Этот принт покажет в логах GitHub Actions, что сканирование прошло успешно
         print(f"Успешно сканировано! Всего найдено вакансий на сайте Plata: {len(vacancies)}")
 
         for vac in vacancies:
-            # Принудительно делаем ID строкой для корректного сравнения с базой
             vac_id = str(vac.get("id"))
             title = vac.get("title", "")
             
-            # Если вакансия уже обрабатывалась — пропускаем её
             if vac_id in sent_ids:
                 continue
                 
-            # Проверяем, есть ли ключевые слова в названии
-            if any(word in title.lower() for word in KEYWORDS):
-                # Формируем прямую ссылку на красивую обертку сайта Plata
+            # Проверяем ключевые слова, считанные из файла
+            if any(word in title.lower() for word in keywords):
                 link = f"https://careers.bancoplata.mx/vacancy/details?id={vac_id}"
                 
                 message = f"🔔 **Новая вакансия в Plata!**\n\n" \
                           f"Позиция: {title}\n" \
                           f"Ссылка: {link}"
                 
-                # Отправляем уведомление в Telegram
                 tg_url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
                 payload = {"chat_id": CHAT_ID, "text": message, "parse_mode": "Markdown"}
                 
@@ -75,7 +79,6 @@ def check_vacancies():
                 sent_ids.add(vac_id)
                 has_updates = True
                 
-        # Если появились новые вакансии — обновляем sent.txt на GitHub
         if has_updates:
             save_sent_ids(sent_ids)
             print("База данных sent.txt успешно обновлена.")
