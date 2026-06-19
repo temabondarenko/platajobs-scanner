@@ -3,7 +3,7 @@ name: Run Plata Vacancy Parser
 on:
   schedule:
     # Запуск каждый час. (Формат Cron: Минуты Часы Дни Месяцы Дни_недели)
-    - cron: '0 * * * *'
+    - cron: '0 10 * * *'
   workflow_dispatch: # Позволит запускать скрипт вручную кнопкой из интерфейса GitHub
 
 jobs:
